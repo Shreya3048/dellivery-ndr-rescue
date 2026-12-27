@@ -322,3 +322,38 @@ class _CtxWrap:
 
     def __exit__(self, *_: object) -> None:
         pass
+
+
+def test_write_failure_logs_status_and_masked_body(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from app.tms.client import TmsError
+
+    class _ErrorTms(FakeTms):
+        def reattempt(self, awb: str, date_str: str, slot: str, note: str = "") -> WriteResult:
+            raise TmsError(
+                "TMS client error HTTP 422",
+                status_code=422,
+                body='{"error":{"code":"BAD_DATE","message":"contact 9876543210"}}',
+                awb=awb,
+            )
+
+    tms = _ErrorTms()
+    engine, db_path = _make_engine(tmp_path, tms)
+    conv, _ = engine.start_conversation(_make_ndr(awb="AWB_LOG"), tms_client=tms)
+    engine.handle(conv, "tomorrow morning", tms_client=tms)
+
+    with caplog.at_level("WARNING", logger="app.agent.engine"):
+        engine.handle(conv, "yes", tms_client=tms)
+
+    assert "status=422" in caplog.text
+    assert "BAD_DATE" in caplog.text
+    assert "9876543210" not in caplog.text
+    assert "[PHONE]" in caplog.text
+    assert db.get_conversation(conv["id"], db_path=db_path)["state"] == STATE_HANDOFF
+    events = db.get_events(awb="AWB_LOG", db_path=db_path)
+    failed = [e for e in events if e["type"] == "tms_write_failed"]
+    assert len(failed) == 1
+    assert "status=422" in failed[0]["detail"]
+    assert "9876543210" not in failed[0]["detail"]

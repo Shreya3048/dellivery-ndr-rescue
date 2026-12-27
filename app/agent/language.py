@@ -82,6 +82,8 @@ HINGLISH_KEYWORDS: frozenset[str] = frozenset(
         "galti",
         "ghar",
         "ghatiya",
+        "ha",
+        "haa",
         "haan",
         "haanji",
         "hai",

@@ -13,6 +13,7 @@ from app.agent.address import parse_address
 from app.agent.intents import classify
 from app.agent.language import detect_language
 from app.agent.llm import classify_with_llm
+from app.agent.pii import mask_pii
 from app.agent.slots import IST, parse_slot
 from app.agent.templates import (
     SUPPORTED_LANGUAGES,
@@ -241,11 +242,18 @@ class ConversationEngine:
         awb = conv["awb"]
         client, should_close = self._get_client(conv, tms_client)
         ok = False
+        err_status: int | None = None
+        err_body = ""
+        err_msg = ""
         try:
             res = client.opt_out(awb)
             ok = _write_succeeded(res)
+            if not ok:
+                err_msg = str(getattr(res, "error", None) or "write returned ok=False")
         except Exception as exc:  # noqa: BLE001 - safety rule: opt out locally even if TMS fails
-            logger.warning("TMS opt_out failed awb=%s error=%s", awb, type(exc).__name__)
+            err_status = getattr(exc, "status_code", None)
+            err_body = str(getattr(exc, "body", None) or "")
+            err_msg = str(exc)
         finally:
             if should_close and hasattr(client, "close"):
                 client.close()
@@ -264,6 +272,15 @@ class ConversationEngine:
             self._event(awb, conv_id, "opt_out_done", "TMS opt-out recorded")
             return self._emit_replies(conv_id, [render("optout_confirm", lang)])
 
+        masked_body = mask_pii(err_body[:400]) if err_body else ""
+        masked_err = mask_pii(err_msg[:300]) if err_msg else ""
+        logger.warning(
+            "TMS opt_out failed awb=%s status=%s body=%s error=%s",
+            awb,
+            err_status,
+            masked_body,
+            masked_err,
+        )
         db.update_conversation(
             conv_id,
             opted_out=1,
@@ -273,7 +290,12 @@ class ConversationEngine:
             takeover=1,
             db_path=self._db_path,
         )
-        self._event(awb, conv_id, "tms_write_failed", "action=opt_out")
+        self._event(
+            awb,
+            conv_id,
+            "tms_write_failed",
+            f"action=opt_out status={err_status} body={masked_body or masked_err}",
+        )
         return self._emit_replies(
             conv_id,
             [render("handoff", lang, ops_contact=self._ops_contact)],
@@ -306,6 +328,9 @@ class ConversationEngine:
                 [render("already_done", lang, awb=awb, ops_contact=self._ops_contact)],
             )
 
+        err_status: int | None = None
+        err_body = ""
+        err_msg = ""
         client, should_close = self._get_client(conv, tms_client)
         try:
             if action == "reattempt":
@@ -330,13 +355,28 @@ class ConversationEngine:
             else:
                 raise ValueError(f"Unknown pending action: {action}")
         except Exception as exc:  # noqa: BLE001 - hand off cleanly rather than claiming success
-            logger.warning("TMS write failed awb=%s action=%s error=%s", awb, action, type(exc).__name__)
+            err_status = getattr(exc, "status_code", None)
+            err_body = str(getattr(exc, "body", None) or "")
+            err_msg = str(exc)
             result = None
         finally:
             if should_close and hasattr(client, "close"):
                 client.close()
 
         if result is None or not _write_succeeded(result):
+            if result is not None:
+                res_err = result.get("error") if isinstance(result, dict) else getattr(result, "error", None)
+                err_msg = str(res_err or "write returned ok=False")
+            masked_body = mask_pii(err_body[:400]) if err_body else ""
+            masked_err = mask_pii(err_msg[:300]) if err_msg else ""
+            logger.warning(
+                "TMS write failed awb=%s action=%s status=%s body=%s error=%s",
+                awb,
+                action,
+                err_status,
+                masked_body,
+                masked_err,
+            )
             db.update_conversation(
                 conv_id,
                 state=STATE_HANDOFF,
@@ -345,7 +385,12 @@ class ConversationEngine:
                 takeover=1,
                 db_path=self._db_path,
             )
-            self._event(awb, conv_id, "tms_write_failed", f"action={action}")
+            self._event(
+                awb,
+                conv_id,
+                "tms_write_failed",
+                f"action={action} status={err_status} body={masked_body or masked_err}",
+            )
             return self._emit_replies(
                 conv_id,
                 [render("handoff", lang, ops_contact=self._ops_contact)],

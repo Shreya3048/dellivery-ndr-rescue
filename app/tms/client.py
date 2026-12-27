@@ -17,6 +17,7 @@ from typing import Any
 
 import httpx
 
+from app.agent.pii import mask_pii
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -191,11 +192,11 @@ def _reconcile_address(shipment: dict[str, Any], pincode: str, line1: str) -> bo
 
 
 def _reconcile_prepaid(shipment: dict[str, Any]) -> bool:
-    if str(shipment.get("payment_mode", "")).lower() == "prepaid":
+    if "prepaid" in str(shipment.get("payment_mode", "")).lower():
         return True
     for entry in _extract_timeline(shipment):
         text = _entry_text(entry)
-        if "prepaid" in text or "payment" in text:
+        if "prepaid" in text or "payment_link" in text or "payment" in text:
             return True
     return False
 
@@ -214,7 +215,7 @@ def _reconcile_opt_out(shipment: dict[str, Any]) -> bool:
         return True
     for entry in _extract_timeline(shipment):
         text = _entry_text(entry)
-        if "opt_out" in text or "opt-out" in text or "opt out" in text:
+        if any(tok in text for tok in ("opted_out", "opted out", "opt_out", "opt-out", "opt out")):
             return True
     return False
 
@@ -358,6 +359,14 @@ class TmsClient:
                 if attempt < self._max_retries:
                     self._sleep(self._backoff_delay(attempt))
                     continue
+                logger.warning(
+                    "TMS 5xx exhausted method=%s path=%s awb=%s status=%d body=%s",
+                    method,
+                    path,
+                    awb,
+                    status,
+                    mask_pii(response.text[:500]),
+                )
                 raise TmsError(
                     f"TMS server error {status} after {self._max_retries + 1} attempts",
                     status_code=status,
@@ -366,6 +375,14 @@ class TmsClient:
                 )
 
             if 400 <= status < 500:
+                logger.warning(
+                    "TMS client error method=%s path=%s awb=%s status=%d body=%s",
+                    method,
+                    path,
+                    awb,
+                    status,
+                    mask_pii(response.text[:500]),
+                )
                 raise TmsError(
                     f"TMS client error HTTP {status} on {method} {path}",
                     status_code=status,
@@ -454,7 +471,7 @@ class TmsClient:
                 ok=False,
                 reconciled=False,
                 idempotency_key=idempotency_key,
-                error=str(exc),
+                error=f"{exc} body={mask_pii(str(exc.body or '')[:300])}",
             )
 
     def iter_ndrs(self, status: str = "open", per_page: int = 50) -> Iterator[dict[str, Any]]:

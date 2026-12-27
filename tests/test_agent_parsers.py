@@ -126,6 +126,52 @@ def test_classify_intents(text: str, expected: str) -> None:
     assert classify(text, today_ist=date(2026, 12, 28)) == expected
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ha",
+        "haa",
+        "haan",
+        "han",
+        "haa kr do",
+        "ji",
+        "ji haan",
+        "theek hai",
+        "thik hai",
+        "ok",
+        "okay",
+        "sahi hai",
+        "kar do",
+        "kr do",
+        "kardo",
+        "done",
+        "confirm",
+        "आगे बढ़ो",
+        "हां कर दो",
+        "ठीक है",
+        "சரி",
+        "ஆம்",
+        "ok pannunga",
+    ],
+)
+def test_yes_phrases_all_languages(text: str) -> None:
+    assert classify(text, today_ist=date(2026, 12, 28)) == "yes"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "kal subah bhej do",
+        "parso shaam kar do",
+        "aaj dopahar kr do",
+        "ok tomorrow morning",
+        "haan kal subah",
+    ],
+)
+def test_slot_requests_not_treated_as_yes(text: str) -> None:
+    assert classify(text, today_ist=date(2026, 12, 28)) == "provides_slot"
+
+
 # --- slots.py ---
 
 def test_parse_slot_multilingual_and_unpack() -> None:

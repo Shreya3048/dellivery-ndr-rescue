@@ -139,11 +139,15 @@ _YES_PATTERNS: tuple[re.Pattern[str], ...] = (
         re.IGNORECASE,
     ),
     re.compile(
-        r"\b(?:haan|haanji|han|hanji|ji\s+haan|ji|theek|thik|sahi|bilkul|zaroor|"
-        r"kardo|krdo|kar\s+do|chalega|accha|achha)\b",
+        r"\b(?:ha+n?|ha+nji|ji(?:\s+ha+n?)?|(?:theek|thik)(?:\s+hai)?|"
+        r"sahi(?:\s+hai)?|bilkul|zaroor|k[ae]?r\s*do|chalega|accha|achha|"
+        r"ok\s+pannunga|pannunga|seri)\b",
         re.IGNORECASE,
     ),
-    re.compile(r"हाँ|हां|जी\s*हाँ|ठीक\s*है|सही|बिल्कुल|जरूर|कर\s*दो|कन्फर्म|ओके|अच्छा|चलेगा"),
+    re.compile(
+        r"हाँ|हां|हा|जी(?:\s*हा[ँं])?|ठीक(?:\s*है)?|सही(?:\s*है)?|बिल्कुल|जरूर|"
+        r"हां\s*कर\s*दो|हाँ\s*कर\s*दो|कर\s*दो|आगे\s*बढ़ो|कन्फर्म|ओके|अच्छा|चलेगा"
+    ),
     re.compile(r"ஆம்|ஆமா|ஆமாம்|சரி|ஓகே|உறுதி|கன்ஃபர்ம்|பண்ணுங்க|செய்ங்க"),
 )
 

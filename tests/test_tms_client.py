@@ -329,3 +329,44 @@ def test_rate_limiter_shared_across_instances_for_same_key() -> None:
 
     assert len(sleeps) == 1
     assert sleeps[0] == pytest.approx(60.0)
+
+
+def test_reconcile_real_sandbox_prepaid_and_opt_out_shapes() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(500, json={"error": "lost"})
+        if request.url.path == "/v1/shipments/AWB_PP":
+            return httpx.Response(
+                200,
+                json={
+                    "awb": "AWB_PP",
+                    "status": "NDR",
+                    "payment_mode": "PREPAID_PENDING",
+                    "opted_out": False,
+                    "timeline": [{"at": "2026-12-27T15:00:00Z", "event": "PAYMENT_LINK_SENT", "detail": "https://pay.example"}],
+                },
+            )
+        if request.url.path == "/v1/shipments/AWB_OO":
+            return httpx.Response(
+                200,
+                json={
+                    "awb": "AWB_OO",
+                    "status": "NDR",
+                    "payment_mode": "COD",
+                    "opted_out": False,
+                    "timeline": [{"at": "2026-12-27T15:00:00Z", "event": "CUSTOMER_OPTED_OUT", "detail": ""}],
+                },
+            )
+        raise AssertionError(f"Unexpected {request.method} {request.url.path}")
+
+    with TmsClient(
+        _unique_key(),
+        base_url="https://tms.example",
+        transport=httpx.MockTransport(handler),
+        max_retries=0,
+        sleep_fn=lambda _: None,
+    ) as client:
+        pp = client.set_prepaid("AWB_PP")
+        assert pp.ok is True and pp.reconciled is True
+        oo = client.opt_out("AWB_OO")
+        assert oo.ok is True and oo.reconciled is True
