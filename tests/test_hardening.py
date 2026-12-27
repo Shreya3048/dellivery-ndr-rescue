@@ -262,3 +262,63 @@ def test_starts_cleanly_without_llm_key(
         r = client.post("/api/eval/conversations/does-not-exist/messages", json={"text": "hi"})
         assert r.status_code == 404
         assert r.json()["detail"] == "Conversation not found"
+
+
+def test_pii_filter_preserves_uvicorn_access_formatter_args() -> None:
+    from uvicorn.logging import AccessFormatter
+
+    filt = PiiMaskingFilter()
+    formatter = AccessFormatter(
+        '%(levelprefix)s %(client_addr)s - "%(request_line)s" %(status_code)s',
+        use_colors=False,
+    )
+    record = logging.LogRecord(
+        name="uvicorn.access",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg='%s - "%s %s HTTP/%s" %d',
+        args=(
+            "127.0.0.1:54321",
+            "GET",
+            "/api/console/conversations?phone=9876543210&email=user@example.com",
+            "1.1",
+            200,
+        ),
+        exc_info=None,
+    )
+
+    assert filt.filter(record) is True
+    assert isinstance(record.args, tuple) and len(record.args) == 5
+
+    formatted = formatter.format(record)
+    assert "9876543210" not in formatted
+    assert "user@example.com" not in formatted
+    assert "[PHONE]" in formatted
+    assert "[EMAIL]" in formatted
+    assert "127.0.0.1:54321" in formatted
+    assert "GET" in formatted
+    assert "200" in formatted
+
+
+def test_pii_filter_preserves_dict_args() -> None:
+    filt = PiiMaskingFilter()
+    record = logging.LogRecord(
+        name="app.test",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg="phone=%(phone)s email=%(email)s count=%(count)d",
+        args={"phone": "9876543210", "email": "a@b.co", "count": 3},
+        exc_info=None,
+    )
+
+    assert filt.filter(record) is True
+    assert isinstance(record.args, dict)
+    assert record.args["count"] == 3
+    rendered = record.getMessage()
+    assert "9876543210" not in rendered
+    assert "a@b.co" not in rendered
+    assert "[PHONE]" in rendered
+    assert "[EMAIL]" in rendered
+    assert "count=3" in rendered

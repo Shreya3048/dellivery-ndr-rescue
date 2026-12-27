@@ -137,7 +137,10 @@ def test_console_api_takeover_metrics_and_pages(
     db.add_event("AWB_C1", "intent_classified", "intent=unclear source=llm", conversation_id=c1["id"], db_path=db_path)
 
     with TestClient(create_app()) as client:
-        # Static pages load.
+        # Root redirects to /console; static pages load.
+        root_resp = client.get("/", follow_redirects=False)
+        assert root_resp.status_code == 302
+        assert root_resp.headers["location"] == "/console"
         assert client.get("/console").status_code == 200
         assert client.get("/chat").status_code == 200
 

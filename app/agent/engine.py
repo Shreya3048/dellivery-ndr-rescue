@@ -429,8 +429,23 @@ class ConversationEngine:
         awb = conv["awb"]
         parsed = parse_address(text)
 
-        if parsed["line1"] and not parsed["line1"].isdigit():
-            ctx["line1_draft"] = parsed["line1"]
+        # Keep an existing draft line1 when the customer only sends a pincode correction
+        # such as "Sorry, it is 400021", "Sorry, 411021 hai", or "माफ़ कीजिए, 800012 है".
+        # Checking for digits or street keywords avoids treating an apology comma as a new street line.
+        candidate_line1 = parsed["line1"]
+        if candidate_line1 and not candidate_line1.isdigit():
+            street_words = (
+                "road", "rd", "street", "st", "lane", "avenue", "ave", "nagar",
+                "colony", "park", "sector", "flat", "house", "plot", "apt",
+                "apartment", "building", "block", "cross", "phase", "enclave",
+                "मकान", "गली", "தெரு", "மனை",
+            )
+            low_cand = candidate_line1.lower()
+            has_street_cue = any(ch.isdigit() for ch in candidate_line1) or any(
+                w in low_cand for w in street_words
+            )
+            if not ctx.get("line1_draft") or has_street_cue:
+                ctx["line1_draft"] = candidate_line1
         if parsed["landmark"]:
             ctx["landmark_draft"] = parsed["landmark"]
 

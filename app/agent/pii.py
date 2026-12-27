@@ -69,15 +69,24 @@ def mask_pii(text: str) -> str:
 
 
 class PiiMaskingFilter(logging.Filter):
-    """Logging filter that masks PII on the final formatted log message."""
+    """Logging filter that masks PII while preserving record.args shape.
+
+    Uvicorn's AccessFormatter unpacks the 5-tuple ``record.args`` directly
+    (client, method, path, http_version, status), so ``record.args`` must never
+    be replaced with ``None``.
+    """
 
     def filter(self, record: logging.LogRecord) -> bool:
-        try:
-            message = record.getMessage()
-        except (TypeError, ValueError):
-            message = str(record.msg)
-        # Replacing msg and clearing args guarantees masked output even when
-        # callers pass raw strings as %-formatting arguments.
-        record.msg = mask_pii(message)
-        record.args = None
+        if isinstance(record.msg, str):
+            record.msg = mask_pii(record.msg)
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                mask_pii(item) if isinstance(item, str) else item
+                for item in record.args
+            )
+        elif isinstance(record.args, dict):
+            record.args = {
+                key: mask_pii(value) if isinstance(value, str) else value
+                for key, value in record.args.items()
+            }
         return True

@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.agent.pii import PiiMaskingFilter
@@ -52,6 +52,10 @@ def create_app() -> FastAPI:
     """Build and configure the FastAPI application instance."""
     cfg = get_settings()
     app = FastAPI(title="Dellivery NDR Rescue", lifespan=lifespan)
+
+    @app.get("/")
+    def root() -> RedirectResponse:
+        return RedirectResponse(url="/console", status_code=302)
 
     @app.get("/health")
     def health() -> dict[str, str]:

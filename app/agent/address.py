@@ -5,10 +5,21 @@ from __future__ import annotations
 import re
 from typing import Any
 
-# Strip conversational lead-ins that frequently precede updated addresses.
+# Strip general problem/intro clauses that frequently precede corrected addresses
+# (e.g. "The address is wrong. It is ...", "House no is missing. Full address: ...",
+# "Address galat hai.", "पता गलत है।", "முகவரி தவறு.").
+_PROBLEM_LEAD_IN_RE = re.compile(
+    r"^\s*(?:[^.!।:\n]*?\b(?:address|pata|house\s*no\.?|ghar\s+ka\s+(?:number|no\.?))\b"
+    r"[^.!।:\n]*?\b(?:wrong|missing|galat|nahi|tha|hai)\b[^.!।:\n]*[.!।:\-]\s*)",
+    re.IGNORECASE,
+)
+_INDIC_PROBLEM_LEAD_IN_RE = re.compile(
+    r"^\s*(?:[^.!।:\n]*(?:पता|मकान|முகவரி)[^.!।:\n]*(?:गलत|नहीं|தவறு|இல்லை)[^.!।:\n]*[.!।:\-]\s*)",
+    re.IGNORECASE,
+)
 _LEAD_IN_RE = re.compile(
     r"^\s*(?:"
-    r"(?:sorry|actually|hi|hello|no|yes|ok|okay|please|pls)\s*[,.\-:!]?\s*"
+    r"(?:sorry|actually|hi|hello|no|yes|ok|okay|please|pls|it\s+is|it's|this\s+is|here\s+is)\s*[,.\-:!]?\s*"
     r")*"
     r"(?:"
     r"(?:my\s+|the\s+)?(?:delivery\s+|new\s+|correct\s+|updated\s+|full\s+)?address\s+"
@@ -17,9 +28,10 @@ _LEAD_IN_RE = re.compile(
     r"|(?:full|new|delivery|updated|correct)\s+address\s*[:\-]\s*"
     r"|address\s*[:\-]\s*"
     r"|(?:mera\s+)?(?:naya\s+)?pata\s*(?:hai)?\s*[:\-]?\s*"
-    r"|(?:मेरा\s+)?(?:नया\s+)?पता\s*(?:है)?\s*[:\-]?\s*"
+    r"|(?:मेरा\s+)?(?:नया\s+)?पता\s*(?:है)?\s*[:\-।]?\s*"
     r"|(?:புதிய\s+)?முகவரி\s*[:\-]?\s*"
-    r")*",
+    r")*"
+    r"(?:it\s+is\s+|it's\s+|this\s+is\s+|here\s+is\s+)?",
     re.IGNORECASE,
 )
 
@@ -129,9 +141,12 @@ def parse_address(text: str) -> dict[str, Any]:
         }
 
     working = text.strip()
-    # Apply lead-in stripping up to twice for stacked intros like "Address is wrong. Full address: ...".
-    for _ in range(2):
-        stripped = _LEAD_IN_RE.sub("", working)
+    # Apply problem-clause and lead-in stripping repeatedly for stacked intros
+    # like "House no is missing. Full address: ...".
+    for _ in range(3):
+        stripped = _PROBLEM_LEAD_IN_RE.sub("", working)
+        stripped = _INDIC_PROBLEM_LEAD_IN_RE.sub("", stripped)
+        stripped = _LEAD_IN_RE.sub("", stripped)
         if stripped == working:
             break
         working = stripped

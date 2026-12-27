@@ -23,7 +23,8 @@ INTENTS: tuple[str, ...] = (
 
 # Priority order reflects safety rules: opt-out and abuse always preempt flow intents.
 _STOP_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"\bstop\b", re.IGNORECASE),
+    # Exclude idiomatic frustration ("stop wasting my time") so abuse still closes politely.
+    re.compile(r"\bstop\b(?!\s+wasting\s+(?:my|our)\s+time\b)", re.IGNORECASE),
     re.compile(r"\bunsubscribe\b|\bopt[\s\-]?out\b", re.IGNORECASE),
     re.compile(r"\b(?:do\s+not|don'?t)\s+(?:message|text|call|contact)\b", re.IGNORECASE),
     re.compile(r"\bremove\s+my\s+number\b|\bstop\s+messaging\b", re.IGNORECASE),
@@ -36,16 +37,18 @@ _ABUSE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
         r"\b(?:idiots?|stupid|morons?|bastards?|assholes?|bitch(?:es)?|fuck(?:ing)?|shit|bloody|"
         r"scammers?|scams?|frauds?|thief|thieves|useless|nonsense|rubbish|shut\s+up|go\s+to\s+hell|"
+        r"stop\s+wasting\s+(?:my|our)\s+time|"
         r"pathetic|garbage|trash|cheaters?|liars?|worst\s+(?:service|courier))\b",
         re.IGNORECASE,
     ),
     re.compile(
         r"\b(?:bakwas|faltu|gadha|bewakoof|bevakoof|pagal|chutiya|madarchod|bhenchod|"
-        r"harami|kamina|kamine|saala|saale|ullu|chor|dhokha|thug|bekar|ghatiya|kutta|kutte|nikamma)\b",
+        r"harami|kamina|kamine|saala|saale|ullu|chor|dhokha|thug|beka+r|ghatiya|"
+        r"dima+g\s+mat\s+khao|kutta|kutte|nikamma)\b",
         re.IGNORECASE,
     ),
     re.compile(r"बकवास|बेवकूफ|गधा|पागल|हरामी|कमीना|चोर|धोखा|घटिया|बेकार|फालतू|साले|कुत्ता|चुप\s*रहो|फ्रॉड|ठग"),
-    re.compile(r"முட்டாள்|நாய்|போடா|போடி|ஏமாற்று|மோசடி|திருடன்|குப்பை|வேஸ்ட்|வாய்\s*மூடு|பிராடு"),
+    re.compile(r"முட்டாள்|நாய்|போடா|போடி|ஏமாற்று|மோசடி|திருடன்|குப்பை|வேஸ்ட்|வாய்\s*மூடு|பிராடு|பயனற்ற|தொல்லை"),
 )
 
 _DISCOUNT_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -94,7 +97,7 @@ _PREPAID_PATTERNS: tuple[re.Pattern[str], ...] = (
     ),
     re.compile(r"\b(?:cash\s+(?:nahi|nai|nhi)|khulle\s+nahi|abhi\s+pay)\b", re.IGNORECASE),
     re.compile(r"ऑनलाइन\s*पे|प्रीपेड|यूपीआई|कैश\s*नहीं|नकद\s*नहीं|पेमेंट\s*लिंक|कार्ड\s*से|खुल्ले\s*नहीं"),
-    re.compile(r"ஆன்லைன்\s*பே|ப்ரீபெய்ட்|பணம்\s*கட்ட|கையில்\s*பணம்\s*இல்லை|கேஷ்\s*இல்லை|சில்லறை\s*இல்லை|பேமென்ட்\s*லிங்க்|யுபிஐ"),
+    re.compile(r"ஆன்லைன்\s*பே|ஆன்லைனில்\s*(?:செலுத்த|கட்ட)|ப்ரீபெய்ட்|பணம்\s*கட்ட|பணம்\s*இல்லை|கையில்\s*பணம்\s*இல்லை|கேஷ்\s*இல்லை|சில்லறை\s*இல்லை|பேமென்ட்\s*லிங்க்|யுபிஐ"),
 )
 
 _ADDRESS_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -109,20 +112,23 @@ _ADDRESS_PATTERNS: tuple[re.Pattern[str], ...] = (
         re.IGNORECASE,
     ),
     re.compile(r"\b(?:near|opp(?:osite)?\.?|behind)\s+[A-Za-z0-9]", re.IGNORECASE),
-    re.compile(r"\b(?:road|rd|street|st|lane|marg|gali|nagar|colony|layout|cross|main)\b", re.IGNORECASE),
+    # Require street context after "main" so Hinglish "Main ghar pe nahi tha" ("I ...") stays reattempt.
+    re.compile(r"\b(?:road|rd|street|st|lane|marg|gali|nagar|colony|layout|cross|main\s+(?:road|rd|street|st|cross))\b", re.IGNORECASE),
     re.compile(r"पता|मकान|गली|रोड|लैंडमार्क|के\s*पास|के\s*सामने|पिन\s*कोड"),
     re.compile(r"முகவரி|தெரு|மனை|அருகில்|பக்கத்தில்|எதிரில்|பின்கோடு"),
 )
 
 _OFFTOPIC_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
-        r"\b(?:weather|rain(?:ing)?|forecast|cricket|match\s+score|ipl|joke|tell\s+me\s+a\s+joke|"
+        r"\b(?:weather|rain(?:ing)?|forecast|cricket|match|ipl|score|jeeta|"
+        r"joke|tell\s+me\s+a\s+joke|recommend\s+(?:a\s+)?(?:good\s+)?\w+|"
+        r"(?:good|accha|achha)\s+phone|phone\s+batao|"
         r"sing\s+a\s+song|poem|recipe|movie|politics|election|bitcoin|stock\s+market|"
         r"who\s+are\s+you|are\s+you\s+a\s+bot|mausam|chutkula|gaana)\b",
         re.IGNORECASE,
     ),
-    re.compile(r"मौसम|बारिश|क्रिकेट|जोक|चुटकुला|गाना|फिल्म|राजनीति|चुनाव"),
-    re.compile(r"வானிலை|மழை|கிரிக்கெட்|நகைச்சுவை|பாடல்|திரைப்படம்|அரசியல்|தேர்தல்"),
+    re.compile(r"मौसम|बारिश|क्रिकेट|मैच|जीता|जोक|चुटकुला|गाना|फिल्म|राजनीति|चुनाव|फोन\s*बताओ"),
+    re.compile(r"வானிலை|மழை|கிரிக்கெட்|மேட்ச்|ஜெயித்தார்|நகைச்சுவை|பாடல்|திரைப்படம்|அரசியல்|தேர்தல்|ஃபோன்"),
 )
 
 _YES_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -177,11 +183,14 @@ def classify(text: str, language: str = "en", *, today_ist: date | None = None) 
     if _match_any(cleaned, _ADDRESS_PATTERNS):
         return "provides_address"
 
+    # Check offtopic before slot signals so questions like "cricket score today?"
+    # or "aaj match kaun jeeta?" are redirected instead of parsed as a slot.
+    if _match_any(cleaned, _OFFTOPIC_PATTERNS):
+        return "offtopic"
+
     ref_today = today_ist or datetime.now(IST).date()
     if has_slot_signal(cleaned, ref_today):
         return "provides_slot"
-    if _match_any(cleaned, _OFFTOPIC_PATTERNS):
-        return "offtopic"
     if _match_any(cleaned, _YES_PATTERNS):
         return "yes"
     if _match_any(cleaned, _NO_PATTERNS):
