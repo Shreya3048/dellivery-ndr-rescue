@@ -66,7 +66,6 @@ def poll_once(
                 continue
             eng.start_conversation(
                 ndr,
-                tms_client=client,
                 tms_api_key=cfg.tms_api_key or None,
             )
             created += 1

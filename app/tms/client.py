@@ -245,6 +245,8 @@ class TmsClient:
 
         self._api_key = api_key.strip()
         self._base_url = resolved_base
+        self._timeout = timeout
+        self._transport = transport
         self._max_retries = max_retries
         self._sleep = sleep_fn
         self._rng = rng_fn
@@ -253,15 +255,27 @@ class TmsClient:
             monotonic_fn=monotonic_fn,
             sleep_fn=sleep_fn,
         )
-        self._client = httpx.Client(
-            base_url=self._base_url,
-            timeout=timeout,
-            headers={"Authorization": f"Bearer {self._api_key}"},
-            transport=transport,
-        )
+        # Lazy httpx.Client guarded by a lock so closed clients are transparently recreated
+        # before any request (never failing with "client has been closed").
+        self._client_lock = threading.Lock()
+        self._client: httpx.Client | None = None
+
+    def _ensure_client(self) -> httpx.Client:
+        with self._client_lock:
+            if self._client is None or self._client.is_closed:
+                self._client = httpx.Client(
+                    base_url=self._base_url,
+                    timeout=self._timeout,
+                    headers={"Authorization": f"Bearer {self._api_key}"},
+                    transport=self._transport,
+                )
+            return self._client
 
     def close(self) -> None:
-        self._client.close()
+        with self._client_lock:
+            if self._client is not None and not self._client.is_closed:
+                self._client.close()
+            self._client = None
 
     def __enter__(self) -> TmsClient:
         return self
@@ -289,8 +303,9 @@ class TmsClient:
 
         for attempt in range(self._max_retries + 1):
             self._limiter.acquire()
+            http_client = self._ensure_client()
             try:
-                response = self._client.request(
+                response = http_client.request(
                     method,
                     path,
                     params=params,

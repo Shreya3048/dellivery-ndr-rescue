@@ -370,3 +370,54 @@ def test_reconcile_real_sandbox_prepaid_and_opt_out_shapes() -> None:
         assert pp.ok is True and pp.reconciled is True
         oo = client.opt_out("AWB_OO")
         assert oo.ok is True and oo.reconciled is True
+
+
+def test_closed_http_client_is_recreated_and_engine_write_succeeds(tmp_path) -> None:
+    """Regression test: closing TmsClient's httpx.Client after start must not break later writes."""
+    from datetime import date
+
+    from app import db
+    from app.agent.engine import STATE_DONE, ConversationEngine
+
+    writes: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and request.url.path == "/v1/shipments/AWB_REOPEN/reattempt":
+            writes.append(request.headers["Idempotency-Key"])
+            return httpx.Response(200, json={"awb": "AWB_REOPEN", "status": "REATTEMPT_SCHEDULED"})
+        return httpx.Response(200, json={"awb": "AWB_REOPEN", "status": "NDR", "timeline": []})
+
+    db_path = tmp_path / "reopen.db"
+    db.init_db(db_path)
+
+    key = _unique_key()
+    transport = httpx.MockTransport(handler)
+    tms = TmsClient(key, base_url="https://tms.example", transport=transport)
+    engine = ConversationEngine(
+        tms_client_factory=lambda _k: tms,
+        llm_classifier=lambda _t: "unclear",
+        today_fn=lambda: date(2026, 12, 28),
+        db_path=db_path,
+    )
+    ndr = {
+        "awb": "AWB_REOPEN",
+        "brand": "Acme",
+        "reason_code": "CUSTOMER_NOT_REACHABLE",
+        "cod_amount": 399,
+        "customer": {"name": "Test", "phone": "9000000000", "preferred_language": None},
+        "address": {"line1": "1 St", "city": "Bengaluru", "pincode": "560038"},
+    }
+    conv, _ = engine.start_conversation(ndr, tms_client=tms, tms_api_key=key)
+
+    # First trigger client creation, then explicitly close the underlying httpx.Client.
+    tms.get_shipment("AWB_REOPEN")
+    assert tms._client is not None
+    tms._client.close()
+    assert tms._client.is_closed is True
+
+    # Confirming turn must still recreate the httpx.Client and complete the TMS write.
+    engine.handle(conv, "kal subah bhej do")
+    engine.handle(conv, "haa kr do")
+
+    assert writes == ["AWB_REOPEN:reattempt:2026-12-29:morning"]
+    assert db.get_conversation(conv["id"], db_path=db_path)["state"] == STATE_DONE

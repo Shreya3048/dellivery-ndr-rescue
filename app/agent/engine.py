@@ -92,7 +92,6 @@ class ConversationEngine:
         self._today_fn = today_fn or (lambda: datetime.now(IST).date())
         self._db_path = db_path
         self._ops_contact_override = ops_contact
-        self._clients_by_conv: dict[str, Any] = {}
         self.last_conversation: dict[str, Any] | None = None
 
     @property
@@ -100,12 +99,9 @@ class ConversationEngine:
         return self._ops_contact_override or get_settings().ops_contact
 
     def _get_client(self, conversation: dict[str, Any], explicit_client: Any = None) -> tuple[Any, bool]:
-        """Return ``(client, should_close)`` using explicit, cached, or factory client."""
+        """Return ``(client, should_close)`` — never cache TmsClient across requests."""
         if explicit_client is not None:
             return explicit_client, False
-        conv_id = conversation["id"]
-        if conv_id in self._clients_by_conv:
-            return self._clients_by_conv[conv_id], False
         api_key = conversation.get("tms_api_key") or get_settings().tms_api_key
         if not api_key:
             raise TmsError("No TMS API key available for conversation")
@@ -161,8 +157,7 @@ class ConversationEngine:
             db_path=self._db_path,
         )
         conv_id = conversation["id"]
-        if tms_client is not None:
-            self._clients_by_conv[conv_id] = tms_client
+        _ = tms_client  # Never retain TmsClient instances across requests; store only api_key in DB.
 
         context: dict[str, Any] = {
             "brand": brand,
