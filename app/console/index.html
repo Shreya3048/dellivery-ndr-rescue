@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dellivery NDR Ops Console</title>
+  <style>
+    :root {
+      --bg: #f4f6f8;
+      --surface: #ffffff;
+      --border: #dfe4ea;
+      --text: #1f2933;
+      --muted: #616e7c;
+      --primary: #0f766e;
+      --primary-hover: #115e59;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --danger: #b91c1c;
+      --danger-bg: #fee2e2;
+      --ok: #047857;
+      --ok-bg: #d1fae5;
+      --agent-bg: #eef2ff;
+      --cust-bg: #f0fdf4;
+      --human-bg: #fef9c3;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header h1 { margin: 0; font-size: 18px; }
+    .header-actions { display: flex; align-items: center; gap: 10px; }
+    button, select, input {
+      font: inherit;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      background: var(--surface);
+      color: var(--text);
+    }
+    button { cursor: pointer; font-weight: 500; }
+    button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    button.primary:hover { background: var(--primary-hover); }
+    button.warn { background: var(--warn-bg); color: var(--warn); border-color: #fcd34d; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    a.nav-link {
+      color: var(--primary);
+      text-decoration: none;
+      font-weight: 500;
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      padding: 14px 20px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+    .card .label { color: var(--muted); font-size: 12px; }
+    .card .value { font-size: 22px; font-weight: 700; margin-top: 4px; }
+    .filters {
+      display: flex;
+      gap: 8px;
+      padding: 0 20px 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 14px;
+      padding: 0 20px 20px;
+      height: calc(100vh - 205px);
+      min-height: 460px;
+    }
+    .pane {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .pane-header {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+    }
+    .list { overflow-y: auto; flex: 1; }
+    .conv-item {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .conv-item:hover { background: #f8fafc; }
+    .conv-item.active { background: #e6fffa; border-left: 3px solid var(--primary); }
+    .conv-top { display: flex; justify-content: space-between; font-weight: 600; }
+    .conv-meta { color: var(--muted); font-size: 12px; margin-top: 4px; display: flex; gap: 6px; flex-wrap: wrap; }
+    .badge {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: #e5e7eb;
+      color: #374151;
+    }
+    .badge.ok { background: var(--ok-bg); color: var(--ok); }
+    .badge.warn { background: var(--warn-bg); color: var(--warn); }
+    .badge.danger { background: var(--danger-bg); color: var(--danger); }
+    .detail-body {
+      display: grid;
+      grid-template-columns: 1fr 290px;
+      flex: 1;
+      overflow: hidden;
+    }
+    .chat-col {
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: #fafbfc;
+    }
+    .msg {
+      max-width: 82%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      white-space: pre-wrap;
+    }
+    .msg.agent { align-self: flex-start; background: var(--agent-bg); }
+    .msg.human { align-self: flex-start; background: var(--human-bg); }
+    .msg.customer { align-self: flex-end; background: var(--cust-bg); }
+    .msg .sender { font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
+    .composer {
+      display: flex;
+      gap: 8px;
+      padding: 10px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .composer input { flex: 1; }
+    .timeline-col { overflow-y: auto; padding: 10px 12px; }
+    .timeline-col h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); text-transform: uppercase; }
+    .evt {
+      border-left: 2px solid var(--border);
+      padding: 0 0 10px 10px;
+      margin-left: 4px;
+      font-size: 12px;
+    }
+    .evt .evt-type { font-weight: 600; }
+    .evt .evt-detail { color: var(--muted); word-break: break-word; }
+    .empty { padding: 24px; color: var(--muted); text-align: center; }
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; height: auto; }
+      .detail-body { grid-template-columns: 1fr; }
+      .chat-col { border-right: none; border-bottom: 1px solid var(--border); min-height: 320px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Dellivery NDR Ops Console</h1>
+    <div class="header-actions">
+      <span id="refreshStatus" style="color:var(--muted);font-size:12px;">Auto-refresh: 5s</span>
+      <button id="ingestBtn" class="primary">Poll NDRs Now</button>
+      <a href="/chat" class="nav-link">Open Customer Chat</a>
+    </div>
+  </header>
+
+  <section class="metrics" id="metrics">
+    <div class="card"><div class="label">Contacted</div><div class="value" id="mContacted">-</div></div>
+    <div class="card"><div class="label">Resolved</div><div class="value" id="mResolved">-</div></div>
+    <div class="card"><div class="label">Rescued %</div><div class="value" id="mRescuedPct">-</div></div>
+    <div class="card"><div class="label">Median Resolve Time</div><div class="value" id="mMedian">-</div></div>
+    <div class="card"><div class="label">LLM Calls</div><div class="value" id="mLlmCalls">-</div></div>
+    <div class="card"><div class="label">Est. Cost / Rescued</div><div class="value" id="mCost">-</div></div>
+  </section>
+
+  <section class="filters">
+    <select id="fStatus">
+      <option value="">All statuses</option>
+      <option value="open">open</option>
+      <option value="resolved">resolved</option>
+      <option value="closed">closed</option>
+      <option value="handoff">handoff</option>
+    </select>
+    <select id="fReason">
+      <option value="">All reasons</option>
+      <option value="CUSTOMER_NOT_REACHABLE">CUSTOMER_NOT_REACHABLE</option>
+      <option value="ADDRESS_ISSUE">ADDRESS_ISSUE</option>
+      <option value="COD_NOT_READY">COD_NOT_READY</option>
+      <option value="CUSTOMER_REFUSED">CUSTOMER_REFUSED</option>
+      <option value="FUTURE_DELIVERY_REQUESTED">FUTURE_DELIVERY_REQUESTED</option>
+    </select>
+    <input id="fBrand" placeholder="Brand filter..." />
+    <select id="fLang">
+      <option value="">All languages</option>
+      <option value="en">en</option>
+      <option value="hinglish">hinglish</option>
+      <option value="hi">hi</option>
+      <option value="ta">ta</option>
+    </select>
+    <button id="applyFilters">Apply</button>
+  </section>
+
+  <main class="layout">
+    <section class="pane">
+      <div class="pane-header">
+        <span>Conversations</span>
+        <span class="badge" id="listCount">0</span>
+      </div>
+      <div class="list" id="convList"><div class="empty">No conversations yet.</div></div>
+    </section>
+
+    <section class="pane">
+      <div class="pane-header">
+        <span id="detailTitle">Select a conversation</span>
+        <div style="display:flex;gap:8px;">
+          <button id="takeoverBtn" class="warn" disabled>Take over</button>
+          <button id="releaseBtn" disabled>Release</button>
+        </div>
+      </div>
+      <div class="detail-body">
+        <div class="chat-col">
+          <div class="messages" id="messages"><div class="empty">Choose a conversation from the left pane.</div></div>
+          <form class="composer" id="humanForm">
+            <input id="humanInput" placeholder="Take over to send a human reply..." disabled />
+            <button id="humanSendBtn" class="primary" type="submit" disabled>Send</button>
+          </form>
+        </div>
+        <aside class="timeline-col">
+          <h3>Shipment Timeline</h3>
+          <div id="timeline"><div class="empty" style="padding:10px;">No events.</div></div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let selectedId = null;
+    let selectedConv = null;
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined && text !== null) node.textContent = String(text);
+      return node;
+    }
+
+    function fmtDuration(seconds) {
+      if (seconds === null || seconds === undefined) return "—";
+      if (seconds < 60) return `${Math.round(seconds)}s`;
+      return `${(seconds / 60).toFixed(1)}m`;
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      return isNaN(d.getTime()) ? iso : d.toLocaleTimeString();
+    }
+
+    async function loadMetrics() {
+      const res = await fetch("/api/console/metrics");
+      if (!res.ok) return;
+      const m = await res.json();
+      document.getElementById("mContacted").textContent = m.contacted;
+      document.getElementById("mResolved").textContent = m.resolved;
+      document.getElementById("mRescuedPct").textContent = `${m.rescued_pct}%`;
+      document.getElementById("mMedian").textContent = fmtDuration(m.median_time_to_resolve_seconds);
+      document.getElementById("mLlmCalls").textContent = m.llm_calls;
+      document.getElementById("mCost").textContent = m.cost_per_rescued_usd === null ? "—" : `$${m.cost_per_rescued_usd}`;
+    }
+
+    async function loadConversations() {
+      const params = new URLSearchParams();
+      const status = document.getElementById("fStatus").value;
+      const reason = document.getElementById("fReason").value;
+      const brand = document.getElementById("fBrand").value.trim();
+      const lang = document.getElementById("fLang").value;
+      if (status) params.set("status", status);
+      if (reason) params.set("reason_code", reason);
+      if (brand) params.set("brand", brand);
+      if (lang) params.set("language", lang);
+
+      const res = await fetch(`/api/console/conversations?${params.toString()}`);
+      if (!res.ok) return;
+      const rows = await res.json();
+      document.getElementById("listCount").textContent = rows.length;
+
+      const list = document.getElementById("convList");
+      list.innerHTML = "";
+      if (!rows.length) {
+        list.appendChild(el("div", "empty", "No matching conversations."));
+        return;
+      }
+
+      rows.forEach((c) => {
+        const item = el("div", `conv-item${c.id === selectedId ? " active" : ""}`);
+        item.addEventListener("click", () => selectConversation(c.id));
+        const top = el("div", "conv-top");
+        top.appendChild(el("span", "", c.awb));
+        const stateBadge = el(
+          "span",
+          `badge ${c.state === "DONE" ? "ok" : c.state === "HANDOFF" ? "danger" : c.takeover ? "warn" : ""}`,
+          c.state
+        );
+        top.appendChild(stateBadge);
+
+        const meta = el("div", "conv-meta");
+        if (c.brand) meta.appendChild(el("span", "", c.brand));
+        if (c.reason_code) meta.appendChild(el("span", "", c.reason_code));
+        meta.appendChild(el("span", "badge", c.language || "en"));
+        if (c.outcome) meta.appendChild(el("span", "badge ok", c.outcome));
+        if (c.takeover) meta.appendChild(el("span", "badge warn", "TAKEOVER"));
+        if (c.opted_out) meta.appendChild(el("span", "badge danger", "OPT-OUT"));
+
+        item.appendChild(top);
+        item.appendChild(meta);
+        list.appendChild(item);
+      });
+    }
+
+    async function selectConversation(id) {
+      selectedId = id;
+      await loadDetail();
+      await loadConversations();
+    }
+
+    async function loadDetail() {
+      if (!selectedId) return;
+      const res = await fetch(`/api/console/conversations/${selectedId}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      selectedConv = data.conversation;
+
+      document.getElementById("detailTitle").textContent =
+        `${selectedConv.awb} · ${selectedConv.brand || "Dellivery"} · ${selectedConv.state}`;
+
+      const optedOut = Boolean(selectedConv.opted_out);
+      const takeover = Boolean(selectedConv.takeover);
+      document.getElementById("takeoverBtn").disabled = takeover;
+      document.getElementById("releaseBtn").disabled = !takeover;
+      document.getElementById("humanInput").disabled = optedOut || !takeover;
+      document.getElementById("humanSendBtn").disabled = optedOut || !takeover;
+      document.getElementById("humanInput").placeholder = optedOut
+        ? "Customer opted out — messaging blocked."
+        : takeover
+          ? "Type a human reply..."
+          : "Click Take over to send a human reply...";
+
+      const msgBox = document.getElementById("messages");
+      msgBox.innerHTML = "";
+      if (!data.messages.length) {
+        msgBox.appendChild(el("div", "empty", "No messages yet."));
+      } else {
+        data.messages.forEach((m) => {
+          const bubble = el("div", `msg ${m.sender}`);
+          bubble.appendChild(el("div", "sender", `${m.sender} · ${fmtTime(m.created_at)}`));
+          bubble.appendChild(el("div", "", m.text));
+          msgBox.appendChild(bubble);
+        });
+        msgBox.scrollTop = msgBox.scrollHeight;
+      }
+
+      const tlBox = document.getElementById("timeline");
+      tlBox.innerHTML = "";
+      if (!data.timeline.length) {
+        tlBox.appendChild(el("div", "empty", "No events yet."));
+      } else {
+        data.timeline.forEach((evt) => {
+          const node = el("div", "evt");
+          node.appendChild(el("div", "evt-type", `${evt.type} · ${fmtTime(evt.created_at)}`));
+          if (evt.detail) node.appendChild(el("div", "evt-detail", evt.detail));
+          tlBox.appendChild(node);
+        });
+      }
+    }
+
+    document.getElementById("applyFilters").addEventListener("click", loadConversations);
+    document.getElementById("fStatus").addEventListener("change", loadConversations);
+    document.getElementById("fReason").addEventListener("change", loadConversations);
+    document.getElementById("fLang").addEventListener("change", loadConversations);
+
+    document.getElementById("ingestBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("ingestBtn");
+      btn.disabled = true;
+      btn.textContent = "Polling...";
+      try {
+        const res = await fetch("/api/console/ingest?limit=10", { method: "POST" });
+        const body = await res.json();
+        document.getElementById("refreshStatus").textContent = res.ok
+          ? `Ingested ${body.created} new (skipped ${body.skipped})`
+          : `Ingest error: ${body.detail || res.status}`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Poll NDRs Now";
+        await Promise.all([loadMetrics(), loadConversations()]);
+      }
+    });
+
+    document.getElementById("takeoverBtn").addEventListener("click", async () => {
+      if (!selectedId) return;
+      await fetch(`/api/console/conversations/${selectedId}/takeover`, { method: "POST" });
+      await loadDetail();
+      await loadConversations();
+    });
+
+    document.getElementById("releaseBtn").addEventListener("click", async () => {
+      if (!selectedId) return;
+      await fetch(`/api/console/conversations/${selectedId}/release`, { method: "POST" });
+      await loadDetail();
+      await loadConversations();
+    });
+
+    document.getElementById("humanForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("humanInput");
+      const text = input.value.trim();
+      if (!selectedId || !text) return;
+      const res = await fetch(`/api/console/conversations/${selectedId}/human-message`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        alert(err.detail || "Could not send message");
+        return;
+      }
+      input.value = "";
+      await loadDetail();
+    });
+
+    async function refreshAll() {
+      await Promise.all([loadMetrics(), loadConversations(), loadDetail()]);
+    }
+
+    refreshAll();
+    setInterval(refreshAll, 5000);
+  </script>
+</body>
+</html>

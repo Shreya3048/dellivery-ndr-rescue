@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 import uuid
@@ -71,6 +72,13 @@ CREATE TABLE IF NOT EXISTS events (
     type TEXT NOT NULL,
     detail TEXT,
     created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS conversation_context (
+    conversation_id TEXT PRIMARY KEY,
+    data_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (conversation_id) REFERENCES conversations (id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_conversations_awb ON conversations (awb);
@@ -340,3 +348,42 @@ def get_events(
             params,
         ).fetchall()
     return [dict(row) for row in rows]
+
+
+def get_context(
+    conversation_id: str,
+    *,
+    db_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Return persisted JSON context for a conversation (or an empty dict)."""
+    with _DB_LOCK, closing(_connect(db_path)) as conn:
+        row = conn.execute(
+            "SELECT data_json FROM conversation_context WHERE conversation_id = ?",
+            (conversation_id,),
+        ).fetchone()
+    if row is None:
+        return {}
+    data = json.loads(row["data_json"])
+    return data if isinstance(data, dict) else {}
+
+
+def set_context(
+    conversation_id: str,
+    data: dict[str, Any],
+    *,
+    db_path: str | Path | None = None,
+) -> None:
+    """Persist JSON context for a conversation across requests and restarts."""
+    now = _utc_now()
+    encoded = json.dumps(data, ensure_ascii=False)
+    with _DB_LOCK, closing(_connect(db_path)) as conn, conn:
+        conn.execute(
+            """
+            INSERT INTO conversation_context (conversation_id, data_json, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(conversation_id) DO UPDATE SET
+                data_json = excluded.data_json,
+                updated_at = excluded.updated_at
+            """,
+            (conversation_id, encoded, now),
+        )

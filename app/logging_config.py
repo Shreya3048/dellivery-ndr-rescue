@@ -1,4 +1,4 @@
-"""Central logging setup with a hook for future PII-masking filters."""
+"""Central logging setup with global PII-masking filter registration."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from collections.abc import Sequence
 
 APP_LOGGER_NAME = "app"
 _LOG_FORMAT = "%(asctime)s %(levelname)s [%(name)s] %(message)s"
+_GLOBAL_LOGGER_NAMES = ("", "uvicorn", "uvicorn.error", "uvicorn.access")
 
 # Kept at module scope so re-running setup_logging() never drops filters
 # registered earlier (such as the PII-masking filter).
@@ -23,24 +24,34 @@ def _attach_filter_to_handler(
         handler.addFilter(log_filter)
 
 
-def register_log_filter(log_filter: logging.Filter) -> None:
-    """Register a logging.Filter (e.g. PII masker) on the shared app handler.
+def _apply_filter_globally(log_filter: logging.Filter) -> None:
+    """Attach a filter to the app handler plus root and uvicorn handlers."""
+    if _app_handler is not None:
+        _attach_filter_to_handler(_app_handler, log_filter)
 
-    Filters are attached to the handler rather than only the logger because
-    Python skips logger-level filters for records propagated from child loggers
-    (like ``app.routes.eval``).
+    for name in _GLOBAL_LOGGER_NAMES:
+        target_logger = logging.getLogger(name)
+        for handler in target_logger.handlers:
+            _attach_filter_to_handler(handler, log_filter)
+
+
+def register_log_filter(log_filter: logging.Filter) -> None:
+    """Register a logging.Filter (e.g. PII masker) globally across handlers.
+
+    Filters are attached to handlers rather than only loggers because Python
+    skips logger-level filters for records propagated from child loggers
+    (like ``app.routes.eval`` or ``app.agent.engine``).
     """
     if log_filter not in _registered_filters:
         _registered_filters.append(log_filter)
-    if _app_handler is not None:
-        _attach_filter_to_handler(_app_handler, log_filter)
+    _apply_filter_globally(log_filter)
 
 
 def setup_logging(
     level: str = "INFO",
     extra_filters: Sequence[logging.Filter] | None = None,
 ) -> logging.Logger:
-    """Configure the ``app`` logger once and attach any provided filters."""
+    """Configure the ``app`` logger once and attach registered filters globally."""
     global _app_handler
 
     logger = logging.getLogger(APP_LOGGER_NAME)
@@ -56,7 +67,7 @@ def setup_logging(
         _app_handler = handler
 
     for existing_filter in _registered_filters:
-        _attach_filter_to_handler(_app_handler, existing_filter)
+        _apply_filter_globally(existing_filter)
 
     if extra_filters:
         for log_filter in extra_filters:

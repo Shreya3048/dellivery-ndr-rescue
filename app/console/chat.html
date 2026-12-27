@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dellivery Customer Chat</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: #e5ddd5;
+      color: #111b21;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .shell {
+      width: 100%;
+      max-width: 560px;
+      height: 100vh;
+      background: #efeae2;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 2px 14px rgba(0, 0, 0, 0.16);
+    }
+    .topbar {
+      background: #075e54;
+      color: #fff;
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .topbar h1 { margin: 0; font-size: 16px; }
+    .topbar .sub { font-size: 12px; opacity: 0.85; }
+    .topbar a { color: #d1fae5; font-size: 12px; text-decoration: none; font-weight: 500; }
+    .picker {
+      background: #f0f2f5;
+      border-bottom: 1px solid #d1d7db;
+      padding: 8px 12px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .picker select, .picker input {
+      font: inherit;
+      font-size: 13px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 6px 8px;
+      background: #fff;
+      flex: 1;
+      min-width: 120px;
+    }
+    .picker button {
+      font: inherit;
+      font-size: 13px;
+      background: #008069;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 6px 12px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .chat-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .bubble {
+      max-width: 82%;
+      padding: 8px 11px;
+      border-radius: 8px;
+      line-height: 1.4;
+      font-size: 14px;
+      white-space: pre-wrap;
+      box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08);
+    }
+    .bubble.agent, .bubble.human {
+      align-self: flex-start;
+      background: #ffffff;
+      border-top-left-radius: 2px;
+    }
+    .bubble.customer {
+      align-self: flex-end;
+      background: #d9fdd3;
+      border-top-right-radius: 2px;
+    }
+    .meta {
+      font-size: 10px;
+      color: #667781;
+      margin-top: 3px;
+      text-align: right;
+    }
+    .status-bar {
+      font-size: 12px;
+      color: #54656f;
+      background: #f0f2f5;
+      padding: 4px 12px;
+      border-top: 1px solid #d1d7db;
+    }
+    .input-bar {
+      background: #f0f2f5;
+      padding: 10px 12px;
+      display: flex;
+      gap: 8px;
+    }
+    .input-bar input {
+      flex: 1;
+      font: inherit;
+      font-size: 14px;
+      border: 1px solid #d1d7db;
+      border-radius: 20px;
+      padding: 9px 14px;
+      background: #fff;
+    }
+    .input-bar button {
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      border: none;
+      border-radius: 20px;
+      padding: 9px 18px;
+      background: #008069;
+      color: #fff;
+      cursor: pointer;
+    }
+    .input-bar button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .hint { color: #54656f; text-align: center; margin-top: 40px; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <div>
+        <h1>Dellivery Support</h1>
+        <div class="sub" id="chatHeaderSub">Pick an AWB to start</div>
+      </div>
+      <a href="/console">Ops Console</a>
+    </div>
+
+    <div class="picker">
+      <select id="convSelect">
+        <option value="">Existing conversations...</option>
+      </select>
+      <input id="awbInput" placeholder="Or enter AWB..." />
+      <button id="startBtn">Start</button>
+    </div>
+
+    <div class="chat-area" id="chatArea">
+      <div class="hint">Select an existing NDR conversation or enter an AWB above to chat with the agent.</div>
+    </div>
+
+    <div class="status-bar" id="statusBar">Ready</div>
+
+    <form class="input-bar" id="msgForm">
+      <input id="msgInput" placeholder="Type a message (English, Hinglish, Hindi, Tamil)..." disabled />
+      <button id="sendBtn" type="submit" disabled>Send</button>
+    </form>
+  </div>
+
+  <script>
+    let activeConvId = null;
+
+    function fmtTime(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      return isNaN(d.getTime()) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function renderMessages(messages, conv) {
+      const area = document.getElementById("chatArea");
+      area.innerHTML = "";
+      messages.forEach((m) => {
+        const bubble = document.createElement("div");
+        bubble.className = `bubble ${m.sender}`;
+        const text = document.createElement("div");
+        text.textContent = m.text;
+        const meta = document.createElement("div");
+        meta.className = "meta";
+        meta.textContent = `${m.sender} · ${fmtTime(m.created_at)}`;
+        bubble.appendChild(text);
+        bubble.appendChild(meta);
+        area.appendChild(bubble);
+      });
+      area.scrollTop = area.scrollHeight;
+
+      if (conv) {
+        document.getElementById("chatHeaderSub").textContent =
+          `${conv.awb} · ${conv.state}${conv.language ? " · " + conv.language : ""}`;
+        document.getElementById("statusBar").textContent = conv.opted_out
+          ? "Opted out — no further messages will be sent."
+          : conv.takeover
+            ? "Human agent took over — automated replies paused."
+            : `State: ${conv.state}${conv.outcome ? " · Outcome: " + conv.outcome : ""}`;
+      }
+      document.getElementById("msgInput").disabled = !activeConvId;
+      document.getElementById("sendBtn").disabled = !activeConvId;
+    }
+
+    async function loadExistingList() {
+      const res = await fetch("/api/console/conversations");
+      if (!res.ok) return;
+      const rows = await res.json();
+      const sel = document.getElementById("convSelect");
+      const prev = sel.value;
+      sel.innerHTML = '<option value="">Existing conversations...</option>';
+      rows.forEach((c) => {
+        const opt = document.createElement("option");
+        opt.value = c.id;
+        opt.textContent = `${c.awb} (${c.state})`;
+        sel.appendChild(opt);
+      });
+      if (prev) sel.value = prev;
+    }
+
+    async function openConversation(id) {
+      if (!id) return;
+      activeConvId = id;
+      const res = await fetch(`/api/console/conversations/${id}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      renderMessages(data.messages, data.conversation);
+    }
+
+    document.getElementById("convSelect").addEventListener("change", (e) => {
+      openConversation(e.target.value);
+    });
+
+    document.getElementById("startBtn").addEventListener("click", async () => {
+      const awb = document.getElementById("awbInput").value.trim();
+      if (!awb) return;
+      const res = await fetch("/api/console/chat/conversations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ awb }),
+      });
+      const body = await res.json();
+      if (!res.ok) {
+        document.getElementById("statusBar").textContent = `Error: ${body.detail || res.status}`;
+        return;
+      }
+      activeConvId = body.conversation.id;
+      await loadExistingList();
+      document.getElementById("convSelect").value = activeConvId;
+      renderMessages(body.messages, body.conversation);
+    });
+
+    document.getElementById("msgForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("msgInput");
+      const text = input.value.trim();
+      if (!activeConvId || !text) return;
+      input.value = "";
+      document.getElementById("sendBtn").disabled = true;
+      try {
+        const res = await fetch(`/api/console/chat/conversations/${activeConvId}/messages`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+        });
+        if (!res.ok) {
+          const err = await res.json();
+          document.getElementById("statusBar").textContent = `Error: ${err.detail || res.status}`;
+          return;
+        }
+        const data = await res.json();
+        renderMessages(data.messages, data.conversation);
+      } finally {
+        document.getElementById("sendBtn").disabled = false;
+        input.focus();
+      }
+    });
+
+    loadExistingList();
+    setInterval(() => {
+      if (activeConvId) openConversation(activeConvId);
+    }, 5000);
+  </script>
+</body>
+</html>
